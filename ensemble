@@ -1,0 +1,134 @@
+# # Ensemble Model for the Detection of Botnet Attacks from IoT Devices 
+# ### Importing all the required libraries
+import pandas as pd
+import numpy as np
+import itertools
+import matplotlib.pyplot as plt
+import vpython as vs
+
+from sklearn.preprocessing import MinMaxScaler
+from IPython.display import display
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score,roc_curve,auc,classification_report,confusion_matrix
+
+import warnings
+
+warnings.filterwarnings("ignore",category=DeprecationWarning) 
+# ### Loading dataset
+
+pureData = pd.read_csv("./benign_traffic.csv")
+print("Non-malicious Dataset")
+display(pureData.head())
+
+maliciousDataset = pd.read_csv("./junk.csv")
+print("Malicious Dataset")
+display(maliciousDataset.head())
+
+# ### Description of dataset
+print("There are %d records with %d features in non-malicious dataset"%(pureData.shape[0],pureData.shape[1]))
+display(pureData.describe())
+print("There are %d records with %d features in malicious dataset"%(maliciousDataset.shape[0],maliciousDataset.shape[1]))
+display(maliciousDataset.describe())
+
+# ### Adding label to the dataset
+print("Adding output column in the datasets with all 0 in pureData dataset and all 1 in maliciousDataset dataset")
+pureData["output"] = 0
+maliciousDataset["output"] = 1
+
+# ### Combining Non-malicious and Malicious datasets
+dataset = pd.concat([pureData, maliciousDataset], axis=0)
+print("There are %d records with %d features in combined dataset"%(dataset.shape[0],dataset.shape[1]))
+
+# ### Splitting input and output
+Output = dataset.output
+Input = dataset.loc[:,"MI_dir_L5_weight":"HpHp_L0.01_pcc"]
+print("Output shape :-",Output.shape)
+print("Intput shape :-",Input.shape)
+
+# ### Preprocessing
+Output=np.array(Output).flatten()
+
+# ### Normalization
+print("Calculation Z-score normalization which converts all indicators to a common scale with an average of zero and standard deviation of one. The average of zero means that it avoids introducing aggregation distortions stemming from differences in indicators' means.")
+datasetNormalised=(dataset-dataset.mean())/(dataset.std())
+datasetNormalised_array=np.array(datasetNormalised)
+print("Data after normalisation")
+display(datasetNormalised.head())
+
+# ### Split dataset (80-20)
+X_train, X_test, y_train, y_test = train_test_split(datasetNormalised_array, Output, test_size = 0.2, random_state = 3)
+print ("Training set has {} samples.".format(X_train.shape[0]))
+print ("Testing set has {} samples.".format(X_test.shape[0]))
+
+
+# ### Model definition
+LR =  LogisticRegression(C=0.01, penalty='l1',solver='liblinear')
+SVM =  SVC(probability=True)
+RF =  RandomForestClassifier(n_estimators=1500)
+KNN =  KNeighborsClassifier()
+
+# ### Model training and prediction
+def train_predict(model, X_train, y_train, X_test, y_test): 
+    model.fit(X_train, y_train)
+            
+    y_pred = model.predict(X_test)
+            
+    acc_test = accuracy_score(y_test,y_pred)
+    report = classification_report(y_test,y_pred)
+
+    return acc_test,report
+
+# ### Prediction and accuracy score
+LR_acc,LR_report = train_predict(LR,X_train,y_train,X_test,y_test)
+print("The accuracy score of Logistic Regression is %f"%LR_acc)
+print("Classification report :-")
+print(LR_report)
+SVM_acc,SVM_report = train_predict(SVM,X_train,y_train,X_test,y_test)
+print("The accuracy score of SVM is %f"%SVM_acc)
+print("Classification report :-")
+print(SVM_report)
+RF_acc,RF_report = train_predict(RF,X_train,y_train,X_test,y_test)
+print("The accuracy score of Random Forest Classifier is %f"%RF_acc)
+print("Classification report :-")
+print(RF_report)
+KNN_acc, KNN_report =train_predict(KNN,X_train,y_train,X_test,y_test)
+print("The accuracy score of K-nearest neighbour is %f"%KNN_acc)
+print("Classification report :-")
+print(KNN_report)
+
+# ### Confusion matrix
+def plot_confusion_matrix(cm, classes,normalize=False,title='Confusion matrix',cmap=plt.cm.Blues):
+    plt.imshow(cm, interpolation='nearest', cmap=cmap)
+    plt.title(title)
+    plt.colorbar()
+    tick_marks = np.arange(len([1,0]))
+    plt.xticks(tick_marks, classes)
+    plt.yticks(tick_marks, classes)
+    thresh = cm.max() / 2.
+    for i, j in itertools.product(range(cm.shape[0]), range(cm.shape[1])):
+        plt.text(j, i, cm[i, j], horizontalalignment="center", color="white" if cm[i, j] > thresh else "black")
+    plt.tight_layout()
+    plt.ylabel('True label')
+    plt.xlabel('Predicted label')
+
+cnf_matrix = confusion_matrix(y_test, LR.predict(X_test))
+np.set_printoptions(precision=2)
+plt.figure()
+plot_confusion_matrix(cnf_matrix, classes=[1,0],title='Confusion matrix')
+plt.show()
+
+cnf_matrix = confusion_matrix(y_test, SVM.predict(X_test))
+np.set_printoptions(precision=2)
+plt.figure()
+plot_confusion_matrix(cnf_matrix, classes=[1,0],title='Confusion matrix')
+plt.show()
+
+cnf_matrix = confusion_matrix(y_test, RF.predict(X_test))
+np.set_printoptions(precision=2)
+plt.figure()
+plot_confusion_matrix(cnf_matrix, classes=[1,0],title='Confusion matrix')
+plt.show()
